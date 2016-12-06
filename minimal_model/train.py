@@ -1,9 +1,10 @@
 #!/usr/bin/env python
 
-import datetime
 import numpy as np
+import os
 import tensorflow as tf
 from tensorflow.contrib.session_bundle import exporter
+import time
 
 flags = tf.app.flags
 FLAGS = flags.FLAGS
@@ -11,6 +12,8 @@ flags.DEFINE_integer("batch_size", 10, "The batch size to train")
 flags.DEFINE_integer("epoch_number", 10, "Number of epochs to run trainer")
 flags.DEFINE_integer("steps_to_validate", 1,
                      "Steps to validate and print loss")
+flags.DEFINE_string("checkpoint_dir", "./checkpoint/",
+                    "indicates the checkpoint dirctory")
 flags.DEFINE_string("model_path", "./model/", "The export path of the model")
 flags.DEFINE_integer("export_version", 1, "The version number of the model")
 
@@ -29,20 +32,31 @@ def main():
   predict_op  = tf.mul(X, w) + b
 
   saver = tf.train.Saver()
+  checkpoint_dir = FLAGS.checkpoint_dir
+  checkpoint_file = checkpoint_dir + "/checkpoint.ckpt"
+  if not os.path.exists(checkpoint_dir):
+    os.makedirs(checkpoint_dir)
 
   # Start the session
   with tf.Session() as sess:
     sess.run(tf.initialize_all_variables())
 
+    ckpt = tf.train.get_checkpoint_state(checkpoint_dir)
+    if ckpt and ckpt.model_checkpoint_path:
+      print("Continue training from the model {}".format(ckpt.model_checkpoint_path))
+      saver.restore(sess, ckpt.model_checkpoint_path)
+
     # Start training
-    start_time = datetime.datetime.now()
+    start_time = time.time()
     for epoch in range(FLAGS.epoch_number):
       sess.run(train_op, feed_dict={X: x, Y: y})
 
       # Start validating
       if epoch % FLAGS.steps_to_validate == 0:
-        end_time = datetime.datetime.now()
+        end_time = time.time()
         print("[{}] Epoch: {}".format(end_time - start_time, epoch))
+
+        saver.save(sess, checkpoint_file)
         start_time = end_time
 
     # Print model variables
